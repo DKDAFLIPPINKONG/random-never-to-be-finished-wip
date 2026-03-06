@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>55 FIGHTERS!</title>
+
+<style>
+body{
+margin:0;
+background:black;
+color:white;
+font-family:Arial;
+text-align:center;
+}
+
+canvas{
+display:block;
+margin:auto;
+background:linear-gradient(#0a0a1a,#1a1a3a);
+}
+
+#menu,#pauseMenu,#gameOver{
+position:absolute;
+top:40%;
+width:100%;
+}
+
+#pauseMenu,#gameOver{
+display:none;
+}
+
+button{
+font-size:22px;
+padding:15px;
+margin:10px;
+background:#00ff88;
+border:none;
+border-radius:12px;
+cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h1>55 FIGHTERS!</h1>
+
+<canvas id="game" width="900" height="400"></canvas>
+
+<div id="menu">
+<button onclick="startGame()">START FIGHT</button>
+</div>
+
+<div id="pauseMenu">
+<button onclick="resumeGame()">▶</button>
+<button onclick="goMenu()">🏠</button>
+</div>
+
+<div id="gameOver">
+<h2 id="endText"></h2>
+<button onclick="goMenu()">Main Menu</button>
+</div>
+
+<script>
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let gameRunning=false;
+let gamePaused=false;
+
+/* PLAYER */
+
+let player={
+x:100,
+y:300,
+vx:0,
+vy:0,
+size:25,
+onGround:false
+};
+
+/* WORLD */
+
+let groundY=350;
+
+let platforms=[
+{x:180,y:270,w:140,h:15},
+{x:580,y:270,w:140,h:15}
+];
+
+/* PHYSICS */
+
+let gravity=0.7;
+let jump=-14;
+
+/* INPUT */
+
+let left=false;
+let right=false;
+
+/* ATTACK SYSTEM */
+
+let attackTimer=0;
+let attackActive=false;
+
+let warningPlatform=null;
+
+let pillar={
+active:false,
+x:0,
+y:-2000,
+w:0,
+h:2000,
+state:"idle"
+};
+
+/* MENU SYSTEM */
+
+function startGame(){
+
+document.getElementById("menu").style.display="none";
+document.getElementById("pauseMenu").style.display="none";
+document.getElementById("gameOver").style.display="none";
+
+player.x=100;
+player.y=300;
+player.vx=0;
+player.vy=0;
+
+attackTimer=0;
+attackActive=false;
+
+pillar.active=false;
+
+gameRunning=true;
+gamePaused=false;
+}
+
+function resumeGame(){
+gamePaused=false;
+document.getElementById("pauseMenu").style.display="none";
+}
+
+function goMenu(){
+
+gameRunning=false;
+gamePaused=false;
+
+document.getElementById("pauseMenu").style.display="none";
+document.getElementById("gameOver").style.display="none";
+document.getElementById("menu").style.display="block";
+}
+
+/* PAUSE */
+
+document.addEventListener("keydown",e=>{
+if(e.code==="KeyP" && gameRunning){
+gamePaused=!gamePaused;
+document.getElementById("pauseMenu").style.display=gamePaused?"block":"none";
+}
+});
+
+/* CONTROLS */
+
+document.addEventListener("keydown",e=>{
+
+if(!gameRunning || gamePaused) return;
+
+if((e.code==="KeyW"||e.code==="ArrowUp"||e.code==="Space") && player.onGround){
+player.vy=jump;
+}
+
+if(e.code==="KeyA"||e.code==="ArrowLeft") left=true;
+if(e.code==="KeyD"||e.code==="ArrowRight") right=true;
+
+});
+
+document.addEventListener("keyup",e=>{
+
+if(e.code==="KeyA"||e.code==="ArrowLeft") left=false;
+if(e.code==="KeyD"||e.code==="ArrowRight") right=false;
+
+});
+
+/* BOSS */
+
+function drawBoss(){
+
+let x=450;
+let y=220;
+
+ctx.fillStyle="#d6b200";
+ctx.fillRect(x-90,y-80,180,180);
+
+ctx.fillStyle="#c9a600";
+ctx.fillRect(x-70,y-150,140,80);
+
+/* teeth */
+
+ctx.fillStyle="white";
+
+for(let i=0;i<8;i++)
+ctx.fillRect(x-55+(i*14),y-90,10,20);
+
+/* eyes follow */
+
+let dx=(player.x-x)*0.02;
+let dy=(player.y-y)*0.02;
+
+ctx.fillStyle="black";
+
+ctx.beginPath();
+ctx.arc(x-30+dx,y-120+dy,12,0,Math.PI*2);
+ctx.fill();
+
+ctx.beginPath();
+ctx.arc(x+30+dx,y-120+dy,12,0,Math.PI*2);
+ctx.fill();
+
+/* arms */
+
+ctx.strokeStyle="#c9a600";
+ctx.lineWidth=24;
+
+ctx.beginPath();
+ctx.moveTo(x-110,y-40);
+ctx.lineTo(x-110,y+160);
+ctx.stroke();
+
+ctx.beginPath();
+ctx.moveTo(x+110,y-40);
+ctx.lineTo(x+110,y+160);
+ctx.stroke();
+}
+
+/* ATTACK START */
+
+function triggerAttack(){
+
+attackActive=true;
+
+warningPlatform=platforms[Math.floor(Math.random()*platforms.length)];
+
+setTimeout(()=>{
+
+pillar.active=true;
+pillar.x=warningPlatform.x;
+pillar.w=warningPlatform.w;
+pillar.y=-2000;
+pillar.state="fall";
+
+},3000);
+
+}
+
+/* GAME LOOP */
+
+function update(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+if(!gameRunning || gamePaused){
+requestAnimationFrame(update);
+return;
+}
+
+/* movement */
+
+if(left) player.vx-=0.8;
+if(right) player.vx+=0.8;
+
+player.vx*=0.85;
+player.vy+=gravity;
+
+player.x+=player.vx;
+player.y+=player.vy;
+
+/* walls */
+
+if(player.x<0) player.x=0;
+if(player.x>canvas.width-player.size) player.x=canvas.width-player.size;
+
+player.onGround=false;
+
+/* platforms */
+
+for(let p of platforms){
+
+ctx.fillStyle="#777";
+ctx.fillRect(p.x,p.y,p.w,p.h);
+
+if(
+player.x+player.size>p.x &&
+player.x<p.x+p.w &&
+player.y+player.size>p.y &&
+player.y+player.size<p.y+p.h+20
+){
+player.y=p.y-player.size;
+player.vy=0;
+player.onGround=true;
+}
+
+if(warningPlatform===p && !pillar.active){
+ctx.fillStyle="red";
+ctx.globalAlpha=0.6;
+ctx.fillRect(p.x,p.y-10,p.w,10);
+ctx.globalAlpha=1;
+}
+}
+
+/* ground */
+
+if(player.y+player.size>groundY){
+player.y=groundY-player.size;
+player.vy=0;
+player.onGround=true;
+}
+
+/* attack timer */
+
+if(!attackActive){
+attackTimer++;
+
+if(attackTimer>300){
+
+attackTimer=0;
+
+if(Math.random()<0.5){
+triggerAttack();
+}
+
+}
+}
+
+/* pillar movement */
+
+if(pillar.active){
+
+if(pillar.state==="fall"){
+
+pillar.y+=50;
+
+let stop=warningPlatform.y-800;
+
+if(pillar.y>=stop){
+pillar.y=stop;
+pillar.state="rise";
+}
+
+/* collision */
+
+let playerBottom=player.y+player.size;
+
+if(
+player.x+player.size>pillar.x &&
+player.x<pillar.x+pillar.w &&
+playerBottom>warningPlatform.y-10 &&
+player.y<warningPlatform.y
+){
+
+gameRunning=false;
+
+document.getElementById("gameOver").style.display="block";
+document.getElementById("endText").innerText="you're washed 😈";
+
+}
+
+}
+
+else if(pillar.state==="rise"){
+
+pillar.y-=50;
+
+if(pillar.y<-2000){
+
+pillar.active=false;
+attackActive=false;
+warningPlatform=null;
+pillar.state="idle";
+
+}
+
+}
+
+/* draw pillar */
+
+ctx.fillStyle="yellow";
+ctx.fillRect(pillar.x,pillar.y,pillar.w,pillar.h);
+
+}
+
+/* draw boss */
+
+drawBoss();
+
+/* ground */
+
+ctx.fillStyle="#555";
+ctx.fillRect(0,groundY,900,50);
+
+/* player */
+
+ctx.fillStyle="white";
+ctx.fillRect(player.x,player.y,player.size,player.size);
+
+requestAnimationFrame(update);
+}
+
+update();
+
+</script>
+
+</body>
+</html>
